@@ -115,7 +115,7 @@ void log_t::create() noexcept
   max_checkpoint_age= 0;
   next_checkpoint_lsn= 0;
   checkpoint_pending= false;
-
+  log_buf_should_madvise_dont_dump = innobase_should_trim_core_dump();
   ut_ad(is_initialised());
 }
 
@@ -430,7 +430,6 @@ void log_t::create(lsn_t lsn) noexcept
   ut_ad(!recv_no_log_write);
   ut_ad(is_latest());
   ut_ad(this == &log_sys);
-
   write_lsn_offset= 0;
   base_lsn.store(lsn, std::memory_order_relaxed);
   flushed_to_disk_lsn.store(lsn, std::memory_order_relaxed);
@@ -730,6 +729,47 @@ void log_t::resize_abort(void *thd) noexcept
   }
 
   log_resize_release();
+}
+
+void log_t::madvise_dontdump() noexcept
+{
+    if(resize_in_progress() > 1)
+    {
+        ut_dontdump(resize_buf, buf_size, true);
+        ut_dontdump(resize_flush_buf, buf_size, true);
+    }
+    ut_dontdump(buf, buf_size, true);
+    ut_dontdump(flush_buf, buf_size, true);
+}
+
+void log_t::madvise_dodump() noexcept
+{
+    if(resize_in_progress() > 1)
+    {
+        ut_dodump(resize_buf, buf_size);
+        ut_dodump(resize_flush_buf, buf_size);
+    }
+    ut_dodump(buf, buf_size);
+    ut_dodump(flush_buf, buf_size);
+}
+
+void log_t::madvise_update_dump() noexcept
+{
+    log_sys.latch.wr_lock(SRW_LOCK_CALL);
+    auto should_madvise_dont_dump= innobase_should_trim_core_dump();
+    if (should_madvise_dont_dump != log_buf_should_madvise_dont_dump)
+    {
+        log_buf_should_madvise_dont_dump= should_madvise_dont_dump;
+        if (log_buf_should_madvise_dont_dump)
+        {
+            madvise_dontdump();
+        }
+        else
+        {
+            madvise_dodump();
+        }
+    }
+    log_sys.latch.wr_unlock();
 }
 
 /** Write an aligned buffer to ib_logfile0.

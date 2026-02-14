@@ -197,6 +197,13 @@ innobase_get_at_most_n_mbchars(
 @retval NULL if innodb_tmpdir="" */
 const char *thd_innodb_tmpdir(THD *thd);
 
+
+/** Checks sys_vars and determines if allocator should mark
+large memory segments with MADV_DONTDUMP
+@return true iff @@global.core_file AND
+@@global.innodb_trim_core_file */
+bool innobase_should_trim_core_dump();
+
 /******************************************************************//**
 Returns the lock wait timeout for the current connection.
 @return the lock wait timeout, in seconds */

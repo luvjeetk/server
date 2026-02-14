@@ -1141,6 +1141,25 @@ int buf_pool_t::madvise_do_dump() noexcept
 }
 #endif
 
+void buf_pool_t::madvise_update_dump() noexcept
+{
+  mysql_mutex_lock(&mutex);
+  auto should_madvise_dont_dump= innobase_should_trim_core_dump();
+  if (should_madvise_dont_dump != buf_pool_should_madvise_dont_dump)
+  {
+    buf_pool_should_madvise_dont_dump= should_madvise_dont_dump;
+    if (buf_pool_should_madvise_dont_dump)
+    {
+      ut_dontdump(memory_unaligned, size_unaligned, true);
+    }
+    else
+    {
+      ut_dodump(memory_unaligned, size_unaligned);
+    }
+  }
+  mysql_mutex_unlock(&mutex);
+}
+
 #ifndef UNIV_DEBUG
 static inline byte hex_to_ascii(byte hex_digit) noexcept
 {
@@ -1310,6 +1329,8 @@ bool buf_pool_t::create() noexcept
   allocated before innodb initialization */
   ut_ad(srv_operation >= SRV_OPERATION_RESTORE || !field_ref_zero);
 
+  buf_pool_should_madvise_dont_dump = innobase_should_trim_core_dump();
+
   if (!field_ref_zero)
   {
     if (auto b= aligned_malloc(UNIV_PAGE_SIZE_MAX, 4096))
@@ -1381,7 +1402,12 @@ bool buf_pool_t::create() noexcept
     memory_unaligned= nullptr;
     goto oom;
   }
-  ut_dontdump(memory_unaligned, size_unaligned, true);
+
+  if(buf_pool_should_madvise_dont_dump)
+  {
+    ut_dontdump(memory_unaligned, size_unaligned, true);
+  }
+
 #else
   update_malloc_size(actual_size, 0);
 #endif
@@ -1548,6 +1574,7 @@ void buf_pool_t::close() noexcept
       }
 
     ut_dodump(memory_unaligned, size_unaligned);
+
 #ifdef UNIV_PFS_MEMORY
     PSI_MEMORY_CALL(memory_free)(mem_key_buf_buf_pool, size, owner);
     owner= nullptr;
@@ -1938,7 +1965,11 @@ ATTRIBUTE_COLD void buf_pool_t::resize(size_t size, THD *thd) noexcept
       return;
     }
 
-    ut_dontdump(memory + old_size, size - old_size, true);
+    if(buf_pool_should_madvise_dont_dump)
+    {
+      ut_dontdump(memory + old_size, size - old_size, true);
+    }
+
     size_in_bytes_requested= size;
     size_in_bytes= size;
 

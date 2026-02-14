@@ -1,0 +1,49 @@
+#
+# MDEV-22186 : Add innodb_trim_core_file option to trim buffers from core file
+#
+
+--source include/linux.inc
+--source include/have_innodb.inc
+--source include/not_valgrind.inc
+
+--echo #############################################
+--echo "Confirm innodb_trim_core_file works"
+--echo #############################################
+SELECT @@global.innodb_trim_core_file;
+--source include/check_core_dump_trim.inc
+
+--echo #############################################
+--echo "Confirm dynamicity of innodb_trim_core_file"
+--echo #############################################
+SET GLOBAL innodb_trim_core_file = OFF;
+--source include/check_core_dump_trim.inc
+
+SET GLOBAL innodb_trim_core_file = ON;
+--source include/check_core_dump_trim.inc
+
+SET GLOBAL innodb_trim_core_file = OFF;
+--source include/check_core_dump_trim.inc
+
+SET GLOBAL innodb_trim_core_file = ON;
+--source include/check_core_dump_trim.inc
+
+--echo ##########################################################
+--echo "Confirm innodb_trim_core_file works even after resizing."
+--echo ##########################################################
+
+--disable_query_log
+set @old_innodb_buffer_pool_size = @@innodb_buffer_pool_size;
+--enable_query_log
+
+# Expand buffer pool to 512M
+set global innodb_buffer_pool_size = 512*1024*1024;
+--source include/check_core_dump_trim.inc
+
+# Shrink buffer pool to 128M
+set global innodb_buffer_pool_size = 128*1024*1024;
+--source include/check_core_dump_trim.inc
+
+# Resize buffer pool back to original
+--disable_query_log
+set global innodb_buffer_pool_size = @old_innodb_buffer_pool_size;
+--enable_query_log

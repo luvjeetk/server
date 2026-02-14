@@ -1742,6 +1742,15 @@ server_get_hostname()
 	return(glob_hostname);
 }
 
+/** Checks sys_vars and determines if allocator should mark
+large memory segments with MADV_DONTDUMP
+@return true iff @@global.core_file AND
+@@global.innodb_trim_core_file */
+bool innobase_should_trim_core_dump()
+{
+	return (test_flags & TEST_CORE_ON_SIGNAL) && srv_trim_core_file;
+}
+
 /******************************************************************//**
 Returns the lock wait timeout for the current connection.
 @return the lock wait timeout, in seconds */
@@ -18775,6 +18784,19 @@ innodb_encrypt_tables_update(THD*, st_mysql_sys_var*, void*, const void* save)
 	mysql_mutex_lock(&LOCK_global_system_variables);
 }
 
+/** Update the system variable innod_trim_core_file.
+@param[in]	save	to-be-assigned value */
+static
+void
+innodb_srv_trim_core_file_update(THD*, st_mysql_sys_var*, void*, const void* save)
+{
+	mysql_mutex_unlock(&LOCK_global_system_variables);
+	srv_trim_core_file = !!(*(bool *)save);
+	buf_pool.madvise_update_dump();
+	log_sys.madvise_update_dump();
+	mysql_mutex_lock(&LOCK_global_system_variables);
+}
+
 static SHOW_VAR innodb_status_variables_export[]= {
 	SHOW_FUNC_ENTRY("Innodb", &show_innodb_vars),
 	{NullS, NullS, SHOW_LONG}
@@ -19288,6 +19310,21 @@ static MYSQL_SYSVAR_BOOL(buffer_pool_dump_at_shutdown, srv_buffer_pool_dump_at_s
   PLUGIN_VAR_RQCMDARG,
   "Dump the buffer pool into a file named @@innodb_buffer_pool_filename",
   NULL, NULL, TRUE);
+
+#if defined(DBUG_OFF) && defined(HAVE_MADVISE) && defined(MADV_DODUMP)
+#define TRIM_CORE_DEFAULT true
+#else
+#define TRIM_CORE_DEFAULT false
+#endif
+
+static MYSQL_SYSVAR_BOOL(
+  trim_core_file , srv_trim_core_file, PLUGIN_VAR_NOCMDARG,
+  "This option has no effect if @@core_file is OFF. "
+  "If @@core_file is ON, and this option is ON, then the core dump file will"
+  " not contain buffer pool and log buffer in it. "
+  "This option is enabled by default if the build is not a debug build and"
+  " platform supports MADV_DONTDUMP.",
+  NULL, innodb_srv_trim_core_file_update, TRIM_CORE_DEFAULT);
 
 static MYSQL_SYSVAR_ULONG(buffer_pool_dump_pct, srv_buf_pool_dump_pct,
   PLUGIN_VAR_RQCMDARG,
@@ -19983,6 +20020,7 @@ static struct st_mysql_sys_var* innobase_system_variables[]= {
   MYSQL_SYSVAR(buffer_pool_filename),
   MYSQL_SYSVAR(buffer_pool_dump_now),
   MYSQL_SYSVAR(buffer_pool_dump_at_shutdown),
+  MYSQL_SYSVAR(trim_core_file),
   MYSQL_SYSVAR(buffer_pool_dump_pct),
 #ifdef UNIV_DEBUG
   MYSQL_SYSVAR(buffer_pool_evict),

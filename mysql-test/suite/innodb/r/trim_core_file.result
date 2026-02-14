@@ -1,0 +1,39 @@
+#############################################
+"Confirm innodb_trim_core_file works"
+#############################################
+SELECT @@global.innodb_trim_core_file;
+@@global.innodb_trim_core_file
+1
+-------------------------------
+Core file = TRIMMED
+-------------------------------
+#############################################
+"Confirm dynamicity of innodb_trim_core_file"
+#############################################
+SET GLOBAL innodb_trim_core_file = OFF;
+-------------------------------
+Core file = NOT TRIMMED
+-------------------------------
+SET GLOBAL innodb_trim_core_file = ON;
+-------------------------------
+Core file = TRIMMED
+-------------------------------
+SET GLOBAL innodb_trim_core_file = OFF;
+-------------------------------
+Core file = NOT TRIMMED
+-------------------------------
+SET GLOBAL innodb_trim_core_file = ON;
+-------------------------------
+Core file = TRIMMED
+-------------------------------
+##########################################################
+"Confirm innodb_trim_core_file works even after resizing."
+##########################################################
+set global innodb_buffer_pool_size = 512*1024*1024;
+-------------------------------
+Core file = TRIMMED
+-------------------------------
+set global innodb_buffer_pool_size = 128*1024*1024;
+-------------------------------
+Core file = TRIMMED
+-------------------------------

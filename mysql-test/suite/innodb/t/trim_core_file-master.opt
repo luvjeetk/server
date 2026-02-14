@@ -1,0 +1,4 @@
+--core-file
+--innodb-trim-core-file
+--innodb-buffer-pool-size=256M
+--innodb-log-buffer-size=256M

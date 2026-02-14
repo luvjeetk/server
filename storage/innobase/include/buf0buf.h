@@ -1208,6 +1208,18 @@ public:
   /** The maximum allowed innodb_buffer_pool_size */
   size_t size_in_bytes_max;
 
+  /** We maintain our private view of innobase_should_trim_core_file() which we
+  initialize at the beginning of buf_pool_t::create() and then update when the
+  @@global.innodb_trim_core_file changes.
+
+  Changes to buf_pool_should_madvise_dont_dump are protected by buf_pool_t::mutex.
+
+  The function buf_pool_t::madvise_update_dump() handles updating
+  buf_pool_should_madvise_dont_dump in reaction to changes to
+  @@global.innodb_trim_core_file.
+  */
+  bool buf_pool_should_madvise_dont_dump = true;
+
   /** @return the current size of the buffer pool, in bytes */
   size_t curr_pool_size() const noexcept { return size_in_bytes; }
 
@@ -1233,6 +1245,12 @@ public:
   @return number of errors found in madvise() calls */
   static int madvise_do_dump() noexcept;
 #endif
+
+  /** Re-evaluate whether the buffer pool should be excluded from
+  core dumps and update the madvise state if needed.
+
+  Calls ut_dontdump() or ut_dodump() when the desired state changes */
+  void madvise_update_dump() noexcept;
 
   /** Hash cell chain in page_hash_table */
   struct hash_chain

@@ -234,7 +234,7 @@ struct ut_new_pfx_t {
 #endif
 };
 
-#if defined(DBUG_OFF) && defined(HAVE_MADVISE) && defined(MADV_DODUMP)
+#if defined(HAVE_MADVISE) && defined(MADV_DODUMP)
 static inline void ut_dontdump(void *ptr, size_t m_size, bool dontdump)
 {
 	ut_a(ptr != NULL);
@@ -1019,7 +1019,7 @@ ut_delete_array(
 
 #define ut_malloc_dontdump(n_bytes, key) static_cast<void*>( \
 	ut_allocator<byte>(key).allocate_large( \
-		n_bytes, NULL, true))
+		n_bytes, NULL, srv_trim_core_file))
 
 #define ut_zalloc(n_bytes, key)		static_cast<void*>( \
 	ut_allocator<byte>(key).allocate( \
@@ -1071,7 +1071,7 @@ static inline void *ut_malloc_dontdump(size_t n_bytes, ...)
 	void *ptr = my_large_malloc(&n_bytes, MYF(0));
 
 	if (ptr) {
-		ut_dontdump(ptr, n_bytes, true);
+		ut_dontdump(ptr, n_bytes, srv_trim_core_file);
 		os_total_large_mem_allocated += n_bytes;
 	}
 	return ptr;

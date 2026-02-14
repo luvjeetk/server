@@ -325,6 +325,17 @@ public:
   /** number of long append_prepare_wait(); protected by latch_have_wr() */
   size_t waits;
 
+  /** We maintain our private view of innobase_should_trim_core_file() which we
+  initialize at the beginning of log_t::create() and then update when the
+  @@global.innodb_trim_core_file changes.
+
+  Changes to log_buf_should_madvise_dont_dump are protected by log_t::latch.
+
+  The function log_t::madvise_update_dump() handles updating
+  log_buf_should_madvise_dont_dump in reaction to changes to
+  @@global.innodb_trim_core_file. */
+  bool log_buf_should_madvise_dont_dump = true;
+
   bool is_initialised() const noexcept
   { return base_lsn.load(std::memory_order_relaxed) != 0; }
   inline void set_recovered() noexcept;
@@ -355,6 +366,21 @@ public:
   /** Abort a resize_start() that we started.
   @param thd  thread identifier that had been passed to resize_start() */
   void resize_abort(void *thd) noexcept;
+
+  /** Advise the OS to exclude the various buffers in log_t from
+  core dumps using MADV_DONTDUMP. */
+  void madvise_dontdump() noexcept;
+
+  /** Advise the OS to include the various buffers in log_t, inside the
+  core dumps using MADV_DODUMP. */
+  void madvise_dodump() noexcept;
+
+  /** Re-evaluate whether the buffer pool should be excluded from
+  core dumps and update the madvise state if needed.
+
+  Calls madvise_dontdump() or madvise_dodump() when the desired
+  state changes */
+  void madvise_update_dump() noexcept;
 
   /** @return whether a particular resize_start() is in progress */
   bool resize_running(void *thd) const noexcept
